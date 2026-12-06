@@ -67,6 +67,11 @@ module Admin
         t('admin.settings.show.geocoding.https_locked') if https_locked?(setting, settings)
       when :reverse_geocoding_rps then t('admin.settings.show.fields.rps_hint')
       when :store_geodata then t('admin.settings.show.fields.store_geodata_hint')
+      when :reverse_geocoding_reuse then t('admin.settings.show.fields.reverse_geocoding_reuse_hint')
+      when :reverse_geocoding_reuse_precision
+        t('admin.settings.show.fields.reverse_geocoding_reuse_precision_hint')
+      when :reverse_geocoding_reuse_max_accuracy_m
+        t('admin.settings.show.fields.reverse_geocoding_reuse_max_accuracy_m_hint')
       when :import_max_file_size_mb then t('admin.settings.show.fields.import_max_file_size_mb_hint')
       when :kml_max_file_size_mb then t('admin.settings.show.fields.kml_max_file_size_mb_hint')
       else

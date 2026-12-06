@@ -139,6 +139,7 @@ RSpec.describe 'Admin::Settings' do
       get '/admin/settings', params: { section: 'points' }
 
       expect(response.body).to include('id="instance_settings_store_geodata"')
+      expect(response.body).to include('id="instance_settings_reverse_geocoding_reuse"')
       expect(response.body).not_to include('id="instance_settings_photon_api_host"')
       expect(response.body).not_to include('id="instance_settings_reverse_geocoding_rps"')
     end

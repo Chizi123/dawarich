@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Added
 
+- Reverse geocoding can reuse the answer of an already-geocoded point in the same coordinate cell instead of asking the provider again. Revisits make this the common case, so it can sharply cut provider usage; it is off by default. Turn it on with `REVERSE_GEOCODING_REUSE=true` or in Settings → Instance → Points, where the cell size and source-accuracy cap are configurable.
 - Insights: a "Regular routes" card for the selected year shows the trips you make again and again between two places, five times or more, each on a small map in your track color with the usual way and the detours. Trips are built from detected visits and respect privacy zones.
 - Achievements: France is a grid of its 17 regions, overseas regions included, instead of a single country card. Mayotte is left out because its border is disputed. After the upgrade a background job credits the regions you have already visited, and France counts as completed only once you have visited all of them. Thanks @benoitjpnet! (#4053)
 - Russian interface language. Thanks @AlexGrossName! (#4018)

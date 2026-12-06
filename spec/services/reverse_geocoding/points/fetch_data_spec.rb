@@ -225,6 +225,99 @@ RSpec.describe ReverseGeocoding::Points::FetchData do
     end
   end
 
+  context 'when neighbour reuse is enabled' do
+    let(:latitude) { 40.7128 }
+    let(:longitude) { -74.0060 }
+    let(:point) do
+      pt = create(:point, latitude: latitude, longitude: longitude)
+      pt.update_columns(city: nil, country_name: nil, country_id: nil)
+      pt.reload
+    end
+    let(:neighbor_geodata) do
+      {
+        'type' => 'Feature',
+        'geometry' => { 'type' => 'Point', 'coordinates' => [longitude + 0.00001, latitude + 0.00001] },
+        'properties' => { 'city' => 'New York', 'country' => 'United States' }
+      }
+    end
+    let!(:neighbor) do
+      create(
+        :point,
+        city: 'New York',
+        country: 'United States',
+        reverse_geocoded_at: Time.current,
+        latitude: latitude + 0.00003,
+        longitude: longitude + 0.00002,
+        geodata: neighbor_geodata
+      )
+    end
+
+    before do
+      InstanceSettings::Resolver.set(:reverse_geocoding_reuse, true)
+    end
+
+    it 'copies the neighbour answer without asking the provider' do
+      expect(Geocoder).not_to receive(:search)
+
+      fetch_data
+
+      expect(point.reload).to have_attributes(
+        city: 'New York',
+        country_name: 'United States',
+        country_id: neighbor.country_id
+      )
+      expect(point.reverse_geocoded_at).to be_present
+    end
+
+    it 'moves the reused geometry onto the point' do
+      fetch_data
+
+      expect(point.reload.geodata.dig('geometry', 'coordinates')).to eq([point.lon, point.lat])
+    end
+
+    it 'keeps the point country when it was resolved locally' do
+      local_country = create(:country, name: 'Local Country', iso_a2: 'LC', iso_a3: 'LCX')
+      point.update_columns(country_id: local_country.id, country_name: local_country.name)
+
+      fetch_data
+
+      expect(point.reload.country_id).to eq(local_country.id)
+      expect(point.reload.country_name).to eq('Local Country')
+    end
+
+    it 'does not reuse when geodata storage is off' do
+      allow(DawarichSettings).to receive(:store_geodata?).and_return(false)
+
+      fetch_data
+
+      expect(point.reload.city).to eq('New York')
+      expect(point.reload.geodata).to eq({})
+    end
+
+    it 'bypasses reuse for a forced re-run' do
+      allow(Geocoder).to receive(:search).and_return(
+        [double(city: 'Berlin', country: 'Germany', data: {})]
+      )
+
+      described_class.new(point.id, force: true).call
+
+      expect(Geocoder).to have_received(:search)
+      expect(point.reload.city).to eq('Berlin')
+    end
+
+    it 'falls through to the provider when the neighbour has no answer' do
+      neighbor.update_columns(city: nil)
+      allow(Geocoder).to receive(:search).and_return(
+        [double(city: 'Berlin', country: 'Germany', data: {})]
+      )
+
+      fetch_data
+
+      expect(Geocoder).to have_received(:search)
+      expect(point.reload.city).to eq('Berlin')
+    end
+  end
+
   context 'when the point moves while geocoding is in progress' do
     let(:new_coordinates) { [52.5, 13.4] }
     let(:new_location) { 'POINT(13.4 52.5)' }

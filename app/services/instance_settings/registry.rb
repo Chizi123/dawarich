@@ -60,6 +60,12 @@ module InstanceSettings
       # Blank means unlimited, so nil is a meaningful default rather than a missing one.
       Definition.new(key: :reverse_geocoding_rps, env_var: 'REVERSE_GEOCODING_RPS', kind: :float),
       Definition.new(key: :store_geodata, env_var: 'STORE_GEODATA', kind: :boolean, default: true),
+      Definition.new(key: :reverse_geocoding_reuse, env_var: 'REVERSE_GEOCODING_REUSE', kind: :boolean,
+                     default: false),
+      Definition.new(key: :reverse_geocoding_reuse_precision, env_var: 'REVERSE_GEOCODING_REUSE_PRECISION',
+                     kind: :integer, default: 4, minimum: 1),
+      Definition.new(key: :reverse_geocoding_reuse_max_accuracy_m,
+                     env_var: 'REVERSE_GEOCODING_REUSE_MAX_ACCURACY_M', kind: :integer, default: 100, minimum: 1),
       # Whole-file importers hold the parsed file in memory: a 256 MiB JSON parses
       # to ~690 MiB with Oj, so 512 fits a 4 GiB worker. A KML DOM amplifies far
       # more, hence its lower bound.

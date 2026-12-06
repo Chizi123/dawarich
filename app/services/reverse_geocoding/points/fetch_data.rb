@@ -45,6 +45,11 @@ class ReverseGeocoding::Points::FetchData
   ].freeze
 
   def update_point_with_geocoding_data
+    if (neighbor = geocoding_neighbor)
+      persist_geocoding(reuse_attributes(neighbor))
+      return
+    end
+
     response = Geocoding::Search.call(user: point.user_id, query: [point.lat, point.lon]).first
 
     if response.blank?
@@ -57,21 +62,12 @@ class ReverseGeocoding::Points::FetchData
 
     country_record = find_country(response) if response.country
 
-    with_write_retry do
-      point.update!(
-        city: response.city,
-        country_name: Countries::NameAliases.canonical(response.country),
-        country_id: country_record&.id,
-        geodata: DawarichSettings.store_geodata? ? response.data : {},
-        reverse_geocoded_at: Time.current
-      )
-      if point.saved_change_to_city? || point.saved_change_to_country_name? || point.saved_change_to_country_id?
-        user_id = point.user_id
-        timestamp = point.timestamp
-        ActiveRecord.after_all_transactions_commit { Stats::GeocodedDays.mark(user_id, timestamp) }
-      end
-    end
-    invalidate_point_tiles
+    persist_geocoding(
+      city: response.city,
+      country_name: Countries::NameAliases.canonical(response.country),
+      country_id: country_record&.id,
+      geodata: DawarichSettings.store_geodata? ? response.data : {}
+    )
   rescue *ReverseGeocoding::ProviderErrors::TRANSIENT => e
     Rails.logger.warn("Reverse geocoding provider error for point #{point.id}: #{e.message}")
   rescue OpenSSL::SSL::SSLError => e
@@ -96,6 +92,61 @@ class ReverseGeocoding::Points::FetchData
   rescue StandardError => e
     Rails.logger.error("Reverse geocoding error for point #{point.id}: #{e.message}")
     ExceptionReporter.call(e)
+  end
+
+  def persist_geocoding(attributes)
+    with_write_retry do
+      point.update!(attributes.merge(reverse_geocoded_at: Time.current))
+      if point.saved_change_to_city? || point.saved_change_to_country_name? || point.saved_change_to_country_id?
+        user_id = point.user_id
+        timestamp = point.timestamp
+        ActiveRecord.after_all_transactions_commit { Stats::GeocodedDays.mark(user_id, timestamp) }
+      end
+    end
+    invalidate_point_tiles
+  end
+
+  def reuse_attributes(neighbor)
+    country = point.country
+
+    {
+      city: neighbor.city,
+      # The point's own country was resolved locally by #set_country; the
+      # neighbour's name is only a fallback when this point has none.
+      country_name: country&.name || neighbor.country_name,
+      country_id: country&.id || neighbor.country_id,
+      geodata: DawarichSettings.store_geodata? ? relocate_geodata(neighbor.geodata, point) : {}
+    }
+  end
+
+  # The neighbour's GeoJSON describes the neighbour's coordinates. Move the
+  # geometry onto this point so stored geodata matches the row it belongs to.
+  def relocate_geodata(data, point)
+    return {} unless data.is_a?(Hash)
+
+    copy = data.deep_dup
+    feature = copy['features'].is_a?(Array) ? copy['features'].first : copy
+    return copy unless feature.is_a?(Hash)
+
+    feature['geometry']['coordinates'] = [point.lon, point.lat] if feature['geometry'].is_a?(Hash)
+
+    if feature['lat'].present? && feature['lon'].present?
+      feature['lat'] = point.lat.to_s
+      feature['lon'] = point.lon.to_s
+    end
+
+    copy
+  end
+
+  def geocoding_neighbor
+    return if @force
+
+    Geocoding::NeighborReuse.find(point)
+  rescue StandardError => e
+    # Reuse is an optimization, not a dependency: a failed lookup should still
+    # let the point make its normal provider request.
+    Rails.logger.warn("Neighbor reuse lookup failed for point #{point.id}: #{e.message}")
+    nil
   end
 
   # A forced lookup targets a point the backlog scan cannot see, and a force

@@ -4,12 +4,14 @@ require 'rails_helper'
 
 RSpec.describe InstanceSettings::Registry do
   describe '.keys' do
-    it 'declares the eleven geocoding keys and the two import limits' do
+    it 'declares the geocoding keys and the two import limits' do
       expect(described_class.keys).to contain_exactly(
         :photon_api_host, :photon_api_key, :photon_api_use_https, :photon_api_language,
         :nominatim_api_host, :nominatim_api_key, :nominatim_api_use_https,
         :geoapify_api_key, :locationiq_api_key,
         :reverse_geocoding_rps, :store_geodata,
+        :reverse_geocoding_reuse, :reverse_geocoding_reuse_precision,
+        :reverse_geocoding_reuse_max_accuracy_m,
         :import_max_file_size_mb, :kml_max_file_size_mb
       )
     end
@@ -24,6 +26,7 @@ RSpec.describe InstanceSettings::Registry do
       expect(described_class.fetch(:photon_api_host).env_var).to eq('PHOTON_API_HOST')
       expect(described_class.fetch(:store_geodata).env_var).to eq('STORE_GEODATA')
       expect(described_class.fetch(:reverse_geocoding_rps).env_var).to eq('REVERSE_GEOCODING_RPS')
+      expect(described_class.fetch(:reverse_geocoding_reuse).env_var).to eq('REVERSE_GEOCODING_REUSE')
     end
 
     it 'leaves the import limits to the admin page, with no variable to pin them' do
@@ -46,6 +49,12 @@ RSpec.describe InstanceSettings::Registry do
 
     it 'defaults the rate ceiling to nil, meaning unlimited' do
       expect(described_class.fetch(:reverse_geocoding_rps).default).to be_nil
+    end
+
+    it 'keeps neighbour reuse opt-in, at four decimal places and a 100 m source cap' do
+      expect(described_class.fetch(:reverse_geocoding_reuse).default).to be(false)
+      expect(described_class.fetch(:reverse_geocoding_reuse_precision).default).to eq(4)
+      expect(described_class.fetch(:reverse_geocoding_reuse_max_accuracy_m).default).to eq(100)
     end
   end
 
